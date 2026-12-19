@@ -1,0 +1,2 @@
+# boto3 is included in the AWS Lambda Python 3.12 runtime.
+# Add third-party packages here only if needed (e.g. strands-agents in Stage 2).

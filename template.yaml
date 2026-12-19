@@ -1,0 +1,216 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Oru Cup - Hyperlocal apartment borrowing & festive food sharing backend.
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 256
+    Runtime: python3.12
+    Environment:
+      Variables:
+        USERS_TABLE: !Ref UsersTable
+        POSTS_TABLE: !Ref PostsTable
+        CUPLOG_TABLE: !Ref CupLogTable
+        STORAGE_BACKEND: dynamodb
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # HTTP API Gateway (CORS enabled for Amplify / localhost frontend)
+  # ---------------------------------------------------------------------------
+  OruCupHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-User-Id
+
+  # ---------------------------------------------------------------------------
+  # DynamoDB Tables (On-Demand billing for zero idle cost)
+  # ---------------------------------------------------------------------------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+
+  PostsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: postId
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: postId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: StatusCreatedAtIndex
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  CupLogTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: logId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: time
+          AttributeType: S
+      KeySchema:
+        - AttributeName: logId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: UserIdTimeIndex
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: time
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # SNS Topic for Neighbour Alerts
+  # ---------------------------------------------------------------------------
+  OruCupAlertsTopic:
+    Type: AWS::SNS::Topic
+
+  # ---------------------------------------------------------------------------
+  # API Lambda Function
+  # ---------------------------------------------------------------------------
+  OruCupApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handlers.api.lambda_handler
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref OruCupAlertsTopic
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PostsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CupLogTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt OruCupAlertsTopic.TopicName
+      Events:
+        RootHealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /
+            Method: GET
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /health
+            Method: GET
+        UserLogin:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /users/login
+            Method: POST
+        GetUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /users/{userId}
+            Method: GET
+        ListPosts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /posts
+            Method: GET
+        CreatePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /posts
+            Method: POST
+        ClaimPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /posts/{postId}/claim
+            Method: POST
+        ConfirmPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /posts/{postId}/confirm
+            Method: POST
+        ExpirePostsEndpoint:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /posts/expire
+            Method: POST
+        VoiceParseEndpoint:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref OruCupHttpApi
+            Path: /voice/parse
+            Method: POST
+
+  # ---------------------------------------------------------------------------
+  # EventBridge Scheduled Expiry Lambda (runs every 15 minutes)
+  # ---------------------------------------------------------------------------
+  ExpireOffersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: handlers.expire_offers.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PostsTable
+      Events:
+        ExpireSchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(15 minutes)
+            Description: Mark open offers past expiresAt as expired
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for Oru Cup HTTP API
+    Value: !Sub "https://${OruCupHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  UsersTableName:
+    Value: !Ref UsersTable
+  PostsTableName:
+    Value: !Ref PostsTable
+  CupLogTableName:
+    Value: !Ref CupLogTable
+  AlertsTopicArn:
+    Value: !Ref OruCupAlertsTopic
