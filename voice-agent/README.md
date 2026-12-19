@@ -65,7 +65,7 @@ python -m pip install -r requirements.txt
 ## Run the API
 
 ``` bash
-python -m uvicorn api:app --host 127.0.0.1 --port 8000
+python -m uvicorn api:app --host 127.0.0.1 --port 8001
 ```
 
 Open <http://127.0.0.1:8000/docs> for interactive API documentation.

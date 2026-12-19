@@ -1,11 +1,8 @@
-# Python
+.DS_Store
 __pycache__/
 *.py[cod]
-*.pyo
-
-# Virtual environments
 .venv/
 venv/
-
-# Environment variables
+*.m4a
+*.wav
 .env

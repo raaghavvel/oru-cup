@@ -11,45 +11,82 @@ from fastapi.middleware.cors import CORSMiddleware
 from voice_agent import process_voice
 
 
-# Logging configuration
+# ==========================================
+# 1. LOGGING
+# ==========================================
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-# FastAPI application
+# ==========================================
+# 2. FASTAPI APPLICATION
+# ==========================================
+
 app = FastAPI(
     title="Oru Cup Voice Agent",
-    version="1.1.0"
+    version="1.2.0"
 )
 
 
-# CORS configuration
+# ==========================================
+# 3. CORS CONFIGURATION
+# ==========================================
+
+default_origins = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173"
+]
+
+# Additional origins can be supplied through an environment variable.
+# Example:
+# CORS_ORIGINS=http://192.168.1.10:5173
+
+extra_origins = os.getenv("CORS_ORIGINS", "")
+
+allowed_origins = default_origins.copy()
+
+if extra_origins:
+    allowed_origins.extend(
+        origin.strip()
+        for origin in extra_origins.split(",")
+        if origin.strip()
+    )
+
+# Remove duplicate origins.
+allowed_origins = list(dict.fromkeys(allowed_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
 
+
+# ==========================================
+# 4. HOME ROUTE
+# ==========================================
 
 @app.get("/")
 def home():
+
     return {
         "message": "Oru Cup Voice Agent API is running!",
         "port": 8001
     }
 
 
+# ==========================================
+# 5. VOICE ANALYSIS ROUTE
+# ==========================================
+
 @app.post("/analyze-voice")
 def analyze_voice(audio: UploadFile = File(...)):
 
-    # Check filename
     if not audio.filename:
         raise HTTPException(
             status_code=400,
@@ -59,7 +96,7 @@ def analyze_voice(audio: UploadFile = File(...)):
     temp_path = None
 
     try:
-        # Create temporary audio file
+
         suffix = Path(audio.filename).suffix or ".audio"
 
         with tempfile.NamedTemporaryFile(
@@ -74,14 +111,12 @@ def analyze_voice(audio: UploadFile = File(...)):
                 temp_file
             )
 
-        # Check whether uploaded file is empty
         if os.path.getsize(temp_path) == 0:
             raise HTTPException(
                 status_code=400,
                 detail="Uploaded audio file is empty"
             )
 
-        # Process audio
         result = process_voice(temp_path)
 
         return result
@@ -90,25 +125,38 @@ def analyze_voice(audio: UploadFile = File(...)):
         raise
 
     except ValueError as error:
-        logger.warning("Invalid audio input: %s", error)
+
+        logger.warning(
+            "Invalid audio input: %s",
+            error
+        )
 
         raise HTTPException(
             status_code=422,
             detail=str(error)
         )
 
-    except Exception as error:
+    except Exception:
+
         logger.exception("Voice processing failed")
 
         raise HTTPException(
             status_code=503,
-            detail="Voice processing failed. Check that Whisper, FFmpeg and Ollama are running and configured correctly."
+            detail=(
+                "Voice processing failed. "
+                "Check Whisper, FFmpeg and Ollama."
+            )
         )
 
     finally:
-        # Delete temporary file
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
 
-        # Close uploaded file
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                logger.warning(
+                    "Could not remove temporary audio file: %s",
+                    temp_path
+                )
+
         audio.file.close()
