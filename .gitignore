@@ -5,3 +5,4 @@ venv/
 .aws-sam/
 .env
 remote_repo/
+AGENTS.md
