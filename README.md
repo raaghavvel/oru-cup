@@ -1,55 +1,64 @@
-# Oru Cup 🥚 — Backend (Role A)
+# Oru Cup 🥚
 
 **Borrow from your block, pay it forward.**
 
-Python 3.12 + AWS SAM backend for Oru Cup, plus a zero-dependency local Python dev server so the team can run and test every endpoint immediately without waiting for AWS setup.
+Oru Cup is a hyperlocal community resource-sharing app for apartment residents. Neighbours can quickly ask for small everyday essentials (like two eggs or milk) or share extra homemade/festive food before it goes to waste—even by speaking in Tamil.
 
-## Project Structure
+## What It Does
 
-```text
-oru-cup/
-├── template.yaml               # AWS SAM template (DynamoDB tables, API Gateway, Lambdas, EventBridge)
-├── samconfig.toml              # Default SAM deployment config (ap-south-1)
-├── docs/
-│   └── API_CONTRACT.md         # Locked API shapes for Frontend (Role B) & Voice (Role C)
-├── src/
-│   ├── shared/
-│   │   ├── models.py           # Validation, cup rules, priority sorting
-│   │   ├── store.py            # Storage interface + DynamoDB (boto3) & In-Memory adapters
-│   │   └── http_utils.py       # API Gateway Lambda response & CORS helpers
-│   ├── handlers/
-│   │   ├── api.py              # API Gateway Lambda router & individual handlers
-│   │   └── expire_offers.py    # EventBridge scheduled job to expire old food offers
-│   └── local_server.py         # Local HTTP dev server (runs on http://localhost:8000)
-└── tests/
-    └── test_backend.py         # Unit & concurrency tests (claim lock, cup math, priority)
-```
+- **Requests & Food Offers:** Post what you need or extra food you have (with cooked-at time, automatic expiry, and a donor-risk safety note).
+- **One-Claim Lock:** The first neighbour to tap **Accept** locks the post atomically (`DynamoDB` conditional write); any second attempt is blocked with `409 already claimed`.
+- **Cups & Priority System:**
+  - New residents start with **3 cups**.
+  - Normal requests cost **1 cup** (residents at 0 cups can still post without priority).
+  - Urgent requests (baby food, elderly care, medicine) and food offers are always **free**.
+  - Confirming handover (**Received**) awards **+1 cup** to the helper and logs it in `CupLog`.
+  - Open posts are sorted by **Urgent first → Higher cups → Earliest posted**, displaying a clear `priorityReason` badge.
+- **Voice Mode (Paati Mode):** Residents can record speech in Tamil, English, or Tanglish; the voice agent transcribes and extracts `type`, `item`, `quantity`, and `urgent`, reads the draft back, and posts **only after explicit confirmation**.
 
-## Run Locally Right Now (No AWS Needed)
+## Architecture
 
-Start the local dev server (pre-seeded with demo residents & sample posts, or empty with `--no-seed`):
+| Layer | Technology |
+|---|---|
+| Frontend | Single-page HTML/JS web app (mobile-first, Amplify-ready) |
+| Backend API | Python 3.12 + AWS Lambda + HTTP API Gateway (`template.yaml`) |
+| Database | Amazon DynamoDB (`Users`, `Posts`, `CupLog` tables with GSIs) |
+| Offer Expiry | Amazon EventBridge scheduled Lambda (`rate(15 minutes)`) |
+| Notifications | Amazon SNS alerts on new posts |
+| Voice Agent | Whisper + Qwen (`feature/voice-agent`) with backend `/voice/parse` fallback |
+
+## Run Locally
+
+Start the backend (`http://127.0.0.1:8000`) and frontend (`http://127.0.0.1:5173`) in two terminals:
 
 ```powershell
+# Terminal 1: Backend API (with seeded demo residents & sample posts)
 python src/local_server.py
+
+# Terminal 2: Frontend web app
+python -m http.server 5173 -d frontend
 ```
 
-Server starts at `http://localhost:8000`.
+Open **`http://127.0.0.1:5173`** in your browser and sign in with a phone number (e.g. `+919800000001` or any new number).
 
-Run the test suite:
+To also run the AI voice service (from the `feature/voice-agent` branch, port `8001`):
+
+```powershell
+cd voice-agent
+python -m uvicorn api:app --host 127.0.0.1 --port 8001
+```
+
+## Run Tests
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
 
-## Deploy to AWS (When AWS CLI & SAM CLI Are Ready)
+## Deploy Backend to AWS
 
-1. Install AWS CLI v2 and AWS SAM CLI.
-2. Configure credentials in `ap-south-1` (Mumbai):
-   ```powershell
-   aws configure
-   ```
-3. Build and deploy:
-   ```powershell
-   sam build
-   sam deploy --guided
-   ```
+```powershell
+sam build
+sam deploy --guided
+```
+
+See [docs/API_CONTRACT.md](docs/API_CONTRACT.md) for full request/response schemas.

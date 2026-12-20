@@ -26,6 +26,13 @@ from shared.store import (
 )
 
 
+def _clean_str(value: Any, default: str = "") -> str:
+    if value is None:
+        return default
+    cleaned = str(value).strip()
+    return cleaned if cleaned else default
+
+
 def _parse_bool(value: Any, default: bool = False) -> bool:
     if value is None:
         return default
@@ -49,10 +56,10 @@ class OruCupService:
         self.store = store
 
     def login_user(self, payload: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-        phone = str(payload.get("phone", "")).strip()
-        name = str(payload.get("name", "")).strip()
-        flat = str(payload.get("flat", "")).strip()
-        user_id = str(payload.get("userId", "")).strip() or phone
+        phone = _clean_str(payload.get("phone"))
+        name = _clean_str(payload.get("name"))
+        flat = _clean_str(payload.get("flat"))
+        user_id = _clean_str(payload.get("userId")) or phone
 
         if not user_id:
             raise ValidationError("phone (or userId) is required.")
@@ -93,17 +100,17 @@ class OruCupService:
         if not user:
             raise NotFoundError(f"User '{user_id}' not found. Please log in first.")
 
-        post_type = str(payload.get("type", "request")).strip().lower()
+        post_type = _clean_str(payload.get("type"), "request").lower()
         if post_type not in VALID_POST_TYPES:
             raise ValidationError("type must be 'request' or 'offer'.")
 
-        item = str(payload.get("item", "")).strip()
+        item = _clean_str(payload.get("item"))
         if not item:
             raise ValidationError("item is required.")
 
-        quantity = str(payload.get("quantity", "1")).strip() or "1"
+        quantity = _clean_str(payload.get("quantity"), "1")
         urgent = _parse_bool(payload.get("urgent", False))
-        notes = str(payload.get("notes", "")).strip() or None
+        notes = _clean_str(payload.get("notes")) or None
 
         now = utc_now()
         now_iso = to_iso(now)

@@ -355,6 +355,32 @@ class OruCupBackendTests(unittest.TestCase):
         self.assertEqual(cups_map, {"u1": 5, "u2": 1})
         self.assertEqual(calls["count"], 2)
 
+    def test_null_fields_from_frontend_and_voice_agent(self) -> None:
+        code, login_data = self._req(
+            "POST",
+            "/users/login",
+            {"phone": "null_u", "name": None, "flat": None},
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(login_data["user"]["name"], "Resident")
+        self.assertEqual(login_data["user"]["flat"], "")
+
+        c, created = self._req(
+            "POST",
+            "/posts",
+            {
+                "userId": "null_u",
+                "type": "request",
+                "item": "Eggs",
+                "quantity": None,
+                "urgent": False,
+                "notes": None,
+            },
+        )
+        self.assertEqual(c, 201)
+        self.assertEqual(created["post"]["quantity"], "1")
+        self.assertIsNone(created["post"]["notes"])
+
 
 if __name__ == "__main__":
     unittest.main()
