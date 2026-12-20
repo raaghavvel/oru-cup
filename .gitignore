@@ -1,8 +1,11 @@
+.DS_Store
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 .aws-sam/
 .env
+*.m4a
+*.wav
 remote_repo/
 AGENTS.md
