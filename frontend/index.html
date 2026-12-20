@@ -320,7 +320,7 @@
     let recordingStream = null;
     let cancelRecordingOnStop = false;
     let currentUser = null;
-    let settings = { voiceUrl: 'http://127.0.0.1:8001/analyze-voice', postsUrl: 'http://127.0.0.1:8000', userId: '' };
+    let settings = { voiceUrl: 'http://127.0.0.1:8001/analyze-voice', postsUrl: 'https://o3868nh3mh.execute-api.ap-south-1.amazonaws.com', userId: '' };
     try { settings = { ...settings, ...JSON.parse(localStorage.getItem('oruCupSettings') || '{}') }; } catch (_) {}
 
     const $ = (id) => document.getElementById(id);
